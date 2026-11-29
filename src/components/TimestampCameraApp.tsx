@@ -271,17 +271,40 @@ export default function TimestampCameraApp() {
     [gpsStatus, liveAddress, stopCamera]
   );
 
+  const playShutterSound = useCallback(() => {
+    const audio = shutterAudioRef.current;
+    if (!audio) return;
+    audio.muted = false;
+    audio.currentTime = 0;
+    void audio.play().catch(() => {
+      // Ignore audio playback errors if blocked by browser policy
+    });
+  }, []);
+
+  const openFilePicker = useCallback(() => {
+    const audio = shutterAudioRef.current;
+    if (audio) {
+      audio.muted = true;
+      void audio
+        .play()
+        .then(() => {
+          audio.pause();
+          audio.currentTime = 0;
+          audio.muted = false;
+        })
+        .catch(() => {
+          audio.muted = false;
+        });
+    }
+    fileInputRef.current?.click();
+  }, []);
+
   // Capture frame from live video
   const handleCapture = () => {
     const video = videoRef.current;
     if (!video || !cameraReady) return;
 
-    if (shutterAudioRef.current) {
-      shutterAudioRef.current.currentTime = 0;
-      void shutterAudioRef.current.play().catch(() => {
-        // Ignore audio playback errors if blocked by browser policy
-      });
-    }
+    playShutterSound();
 
     const width = video.videoWidth || 1280;
     const height = video.videoHeight || 720;
@@ -308,6 +331,8 @@ export default function TimestampCameraApp() {
   const handleFilePicked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    playShutterSound();
 
     const reader = new FileReader();
     reader.onload = () => {
@@ -441,7 +466,7 @@ export default function TimestampCameraApp() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={openFilePicker}
                   className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-sm font-semibold flex items-center gap-2 transition"
                 >
                   <ImagePlus className="w-4 h-4" />
@@ -522,7 +547,7 @@ export default function TimestampCameraApp() {
             <div className="flex items-center justify-between max-w-md mx-auto w-full pt-1">
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={openFilePicker}
                 className="w-12 h-12 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center hover:bg-white/20 active:scale-95 transition"
                 aria-label="Pilih foto atau kamera bawaan"
                 title="Pilih dari Galeri / Kamera HP"
