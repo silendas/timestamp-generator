@@ -1,5 +1,5 @@
 {
-  "name": "timestamp-apps",
+  "name": "timestamp-generator",
   "version": "0.1.0",
   "private": true,
   "scripts": {
