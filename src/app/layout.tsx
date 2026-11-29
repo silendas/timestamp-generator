@@ -14,13 +14,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Timestamp Cam — Foto dengan Tanggal & Lokasi",
+  title: "Wowo's Time — Foto dengan Tanggal & Lokasi",
   description:
     "Aplikasi kamera PWA untuk foto dengan timestamp tanggal, jam, lokasi otomatis, dan edit manual.",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Timestamp Cam",
+    title: "Wowo's Time",
   },
   icons: {
     icon: "/icon-192.png",

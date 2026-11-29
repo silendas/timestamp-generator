@@ -29,6 +29,7 @@ import {
   toTimeInputValue,
 } from "@/lib/timestamp";
 import { renderStampedPhoto } from "@/lib/renderPhoto";
+import InstallBanner from "@/components/InstallBanner";
 
 type AppMode = "camera" | "preview";
 type FacingMode = "environment" | "user";
@@ -388,6 +389,7 @@ export default function TimestampCameraApp() {
 
   return (
     <div className="min-h-[100dvh] w-full bg-neutral-950 text-white flex flex-col">
+      <InstallBanner />
       <input
         ref={fileInputRef}
         type="file"
@@ -446,7 +448,7 @@ export default function TimestampCameraApp() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/logo.png"
-                alt="Timestamp Cam"
+                alt="Wowo's Time"
                 className="w-8 h-8 rounded-lg shrink-0 shadow-md border border-white/15"
               />
               <button
@@ -554,7 +556,7 @@ export default function TimestampCameraApp() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/logo.png"
-                alt="Timestamp Cam"
+                alt="Wowo's Time"
                 className="w-6 h-6 rounded-md"
               />
               <h1 className="text-sm font-semibold text-neutral-200">
