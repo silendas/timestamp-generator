@@ -565,11 +565,7 @@ export default function TimestampCameraApp() {
                 <span className="w-full h-full rounded-full bg-white block" />
               </button>
 
-              <div className="w-12 h-12 flex items-center justify-center">
-                <span className="text-[11px] font-medium text-neutral-300 uppercase tracking-wider">
-                  {facingMode === "environment" ? "Back" : "Front"}
-                </span>
-              </div>
+              <div className="w-12 h-12" aria-hidden="true" />
             </div>
           </div>
         </div>
