@@ -448,7 +448,7 @@ export default function TimestampCameraApp() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/logo.png"
-                alt="Wowo's Time"
+                alt="Wowo's Stamp"
                 className="w-8 h-8 rounded-lg shrink-0 shadow-md border border-white/15"
               />
               <button
@@ -556,7 +556,7 @@ export default function TimestampCameraApp() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/logo.png"
-                alt="Wowo's Time"
+                alt="Wowo's Stamp"
                 className="w-6 h-6 rounded-md"
               />
               <h1 className="text-sm font-semibold text-neutral-200">

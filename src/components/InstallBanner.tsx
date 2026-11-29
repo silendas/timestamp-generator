@@ -96,12 +96,12 @@ export default function InstallBanner() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/logo.png"
-            alt="Wowo's Time"
+            alt="Wowo's Stamp"
             className="w-8 h-8 rounded-lg shrink-0 border border-white/10"
           />
           <div className="min-w-0">
             <p className="text-xs font-semibold text-white truncate">
-              Install Wowo&apos;s Time
+              Install Wowo&apos;s Stamp
             </p>
             {deferredPrompt ? (
               <p className="text-[11px] text-neutral-400 truncate">

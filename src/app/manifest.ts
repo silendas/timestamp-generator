@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Wowo's Time",
-    short_name: "Wowo's Time",
+    name: "Wowo's Stamp",
+    short_name: "Wowo's Stamp",
     description:
       "Kamera timestamp otomatis dengan tanggal, jam, lokasi GPS, dan opsi edit manual.",
     start_url: "/",
