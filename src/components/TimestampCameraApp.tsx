@@ -17,7 +17,6 @@ import {
   RefreshCw,
   RotateCcw,
   Share2,
-  SwitchCamera,
 } from "lucide-react";
 import {
   buildFileTimestamp,
@@ -32,7 +31,6 @@ import { renderStampedPhoto } from "@/lib/renderPhoto";
 import InstallBanner from "@/components/InstallBanner";
 
 type AppMode = "camera" | "preview";
-type FacingMode = "environment" | "user";
 type GpsStatus = "idle" | "loading" | "ready" | "error";
 
 export default function TimestampCameraApp() {
@@ -42,7 +40,6 @@ export default function TimestampCameraApp() {
   const shutterAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const [mode, setMode] = useState<AppMode>("camera");
-  const [facingMode, setFacingMode] = useState<FacingMode>("environment");
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
 
@@ -160,7 +157,7 @@ export default function TimestampCameraApp() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          facingMode,
+          facingMode: "user",
           width: { ideal: 1920 },
           height: { ideal: 1080 },
         },
@@ -183,7 +180,7 @@ export default function TimestampCameraApp() {
         "Tidak dapat mengakses kamera. Pastikan izin kamera aktif & gunakan HTTPS, atau pilih foto lewat tombol di bawah."
       );
     }
-  }, [facingMode]);
+  }, []);
 
   useEffect(() => {
     if (mode !== "camera") {
@@ -209,7 +206,7 @@ export default function TimestampCameraApp() {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
-            facingMode,
+            facingMode: "user",
             width: { ideal: 1920 },
             height: { ideal: 1080 },
           },
@@ -249,7 +246,7 @@ export default function TimestampCameraApp() {
         streamRef.current = null;
       }
     };
-  }, [mode, facingMode]);
+  }, [mode]);
 
   // Open preview with captured image
   const enterPreview = useCallback(
@@ -317,10 +314,8 @@ export default function TimestampCameraApp() {
     if (!ctx) return;
 
     // Mirror front camera capture so it matches preview
-    if (facingMode === "user") {
-      ctx.translate(width, 0);
-      ctx.scale(-1, 1);
-    }
+    ctx.translate(width, 0);
+    ctx.scale(-1, 1);
     ctx.drawImage(video, 0, 0, width, height);
 
     const dataUrl = canvas.toDataURL("image/jpeg", 0.94);
@@ -428,22 +423,19 @@ export default function TimestampCameraApp() {
         ref={fileInputRef}
         type="file"
         accept="image/*"
-        capture="environment"
         className="hidden"
         onChange={handleFilePicked}
       />
 
       {mode === "camera" ? (
         <div className="relative flex-1 flex flex-col justify-between overflow-hidden bg-black">
-          {/* Live Camera Video */}
+          {/* Live Front Camera Video */}
           <video
             ref={videoRef}
             playsInline
             muted
             autoPlay
-            className={`absolute inset-0 w-full h-full object-cover ${
-              facingMode === "user" ? "-scale-x-100" : ""
-            }`}
+            className="absolute inset-0 w-full h-full object-cover -scale-x-100"
           />
 
           {/* Camera Error / Fallback State */}
@@ -508,19 +500,6 @@ export default function TimestampCameraApp() {
                 />
               </button>
             </div>
-
-            <button
-              type="button"
-              onClick={() =>
-                setFacingMode((prev) =>
-                  prev === "environment" ? "user" : "environment"
-                )
-              }
-              className="p-2.5 rounded-full bg-black/55 backdrop-blur-md border border-white/15 text-white hover:bg-black/75 active:scale-95 transition"
-              aria-label="Ganti kamera depan atau belakang"
-            >
-              <SwitchCamera className="w-5 h-5" />
-            </button>
           </header>
 
           {/* Bottom Controls + Live Timestamp Overlay */}
