@@ -577,15 +577,7 @@ export default function TimestampCameraApp() {
         /* PREVIEW & MANUAL EDIT MODE */
         <div className="flex-1 flex flex-col max-w-xl w-full mx-auto">
           {/* Top Bar */}
-          <header className="flex items-center justify-between px-4 py-3 border-b border-neutral-800/80 bg-neutral-950/90 sticky top-0 z-20 backdrop-blur">
-            <button
-              type="button"
-              onClick={() => setMode("camera")}
-              className="px-3 py-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-xs font-medium flex items-center gap-1.5 transition"
-            >
-              <Camera className="w-4 h-4 text-amber-400" />
-              Foto Ulang
-            </button>
+          <header className="flex items-center justify-center px-4 py-3 border-b border-neutral-800/80 bg-neutral-950/90 sticky top-0 z-20 backdrop-blur">
             <div className="flex items-center gap-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -597,7 +589,6 @@ export default function TimestampCameraApp() {
                 Preview &amp; Edit Stamp
               </h1>
             </div>
-            <div className="w-16" />
           </header>
 
           {/* Image Preview with Live Overlay */}
@@ -728,6 +719,15 @@ export default function TimestampCameraApp() {
 
           {/* Bottom Save Actions */}
           <footer className="p-4 pt-2 pb-6 flex gap-2.5 sticky bottom-0 bg-neutral-950/95 backdrop-blur border-t border-neutral-900">
+            <button
+              type="button"
+              onClick={() => setMode("camera")}
+              className="py-3 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-white font-medium text-sm flex items-center justify-center gap-2 active:scale-[0.99] transition"
+            >
+              <Camera className="w-4 h-4 text-amber-400" />
+              Foto Ulang
+            </button>
+
             <button
               type="button"
               onClick={handleSaveDownload}
