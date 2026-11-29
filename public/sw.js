@@ -4,7 +4,13 @@ self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(["/", "/icon-192.png", "/icon-512.png"]);
+      return cache.addAll([
+        "/",
+        "/icon-192.png",
+        "/icon-512.png",
+        "/logo.png",
+        "/shutter-sound.mp3",
+      ]);
     })
   );
 });

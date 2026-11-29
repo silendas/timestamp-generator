@@ -39,6 +39,7 @@ export default function TimestampCameraApp() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const shutterAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const [mode, setMode] = useState<AppMode>("camera");
   const [facingMode, setFacingMode] = useState<FacingMode>("environment");
@@ -275,6 +276,13 @@ export default function TimestampCameraApp() {
     const video = videoRef.current;
     if (!video || !cameraReady) return;
 
+    if (shutterAudioRef.current) {
+      shutterAudioRef.current.currentTime = 0;
+      void shutterAudioRef.current.play().catch(() => {
+        // Ignore audio playback errors if blocked by browser policy
+      });
+    }
+
     const width = video.videoWidth || 1280;
     const height = video.videoHeight || 720;
 
@@ -390,6 +398,7 @@ export default function TimestampCameraApp() {
   return (
     <div className="min-h-[100dvh] w-full bg-neutral-950 text-white flex flex-col">
       <InstallBanner />
+      <audio ref={shutterAudioRef} src="/shutter-sound.mp3" preload="auto" />
       <input
         ref={fileInputRef}
         type="file"
