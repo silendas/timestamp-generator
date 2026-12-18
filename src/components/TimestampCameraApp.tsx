@@ -8,9 +8,9 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import {
+  ArrowLeft,
   Camera,
   Check,
-  Clock,
   Download,
   ImagePlus,
   MapPin,
@@ -575,40 +575,43 @@ export default function TimestampCameraApp() {
           </div>
         </div>
       ) : (
-        /* PREVIEW & MANUAL EDIT MODE */
-        <div className="flex-1 flex flex-col max-w-xl w-full mx-auto">
-          {/* Top Bar */}
-          <header className="flex items-center justify-center px-4 py-3 border-b border-neutral-800/80 bg-neutral-950/90 sticky top-0 z-20 backdrop-blur">
-            <div className="flex items-center gap-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/logo.png"
-                alt="Wowo's Stamp"
-                className="w-6 h-6 rounded-md"
-              />
-              <h1 className="text-sm font-semibold text-neutral-200">
-                Preview &amp; Edit Stamp
-              </h1>
-            </div>
+        /* PREVIEW & EDIT MODE */
+        <div className="flex-1 flex flex-col max-w-lg w-full mx-auto bg-[#09090b]">
+          {/* Minimalist Top Bar */}
+          <header className="grid grid-cols-3 items-center px-3 h-12 sticky top-0 z-20 bg-[#09090b]/85 backdrop-blur-md">
+            <button
+              type="button"
+              onClick={() => setMode("camera")}
+              className="justify-self-start inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-sm font-medium text-neutral-300 hover:text-white active:opacity-70 transition"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Ulang</span>
+            </button>
+
+            <span className="justify-self-center text-xs font-semibold tracking-wide uppercase text-neutral-400">
+              Edit Stamp
+            </span>
+
+            <div className="justify-self-end" />
           </header>
 
-          {/* Image Preview with Live Overlay */}
-          <div className="p-4 pb-2">
-            <div className="relative rounded-2xl overflow-hidden bg-black border border-neutral-800 shadow-2xl">
+          {/* Darkroom Photo Stage */}
+          <div className="px-4 pt-1 pb-4">
+            <div className="relative rounded-xl overflow-hidden bg-black ring-1 ring-white/10">
               {capturedRawUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={capturedRawUrl}
                   alt="Preview hasil foto"
-                  className="w-full max-h-[52dvh] object-contain mx-auto block"
+                  className="w-full max-h-[50dvh] object-contain mx-auto block"
                 />
               )}
-              <div className="absolute inset-x-0 bottom-0 p-3.5 pt-10 bg-gradient-to-t from-black/80 via-black/40 to-transparent pointer-events-none">
+              <div className="absolute inset-x-0 bottom-0 p-3.5 pt-10 bg-gradient-to-t from-black/80 via-black/35 to-transparent pointer-events-none">
                 <div className="flex items-stretch gap-2.5">
                   <div className="w-1 rounded-full bg-amber-400 shrink-0" />
                   <div className="drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
                     <div className="flex items-baseline gap-2 flex-wrap">
-                      <span className="text-lg font-bold tabular-nums">
+                      <span className="text-lg font-bold tabular-nums tracking-tight">
                         {previewTimeText}
                       </span>
                       <span className="text-xs font-medium text-white/90">
@@ -626,117 +629,101 @@ export default function TimestampCameraApp() {
             </div>
           </div>
 
-          {/* Manual Edit Form */}
-          <div className="px-4 py-3 space-y-4 flex-1">
-            {/* Date & Time Section */}
-            <div className="rounded-2xl bg-neutral-900/80 border border-neutral-800 p-3.5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-neutral-300 flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-amber-400" />
-                  Tanggal &amp; Jam (Bisa Edit Manual)
-                </span>
-                <button
-                  type="button"
-                  onClick={resetDateTime}
-                  className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  Reset
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <label className="block">
-                  <span className="text-[11px] text-neutral-400 block mb-1">
-                    Tanggal
+          {/* Unified Inspector Sheet */}
+          <div className="px-4 pb-4 space-y-3 flex-1">
+            <div className="rounded-xl bg-[#121215] ring-1 ring-white/[0.08] divide-y divide-white/[0.07]">
+              {/* Date & Time */}
+              <div className="p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+                    Waktu
                   </span>
-                  <input
-                    type="date"
-                    value={editDateStr}
-                    onChange={(e) => setEditDateStr(e.target.value)}
-                    className="w-full rounded-xl bg-neutral-950 border border-neutral-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-[11px] text-neutral-400 block mb-1">
-                    Jam
-                  </span>
-                  <input
-                    type="time"
-                    step="1"
-                    value={editTimeStr}
-                    onChange={(e) => setEditTimeStr(e.target.value)}
-                    className="w-full rounded-xl bg-neutral-950 border border-neutral-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
-                  />
-                </label>
-              </div>
-            </div>
-
-            {/* Location Section */}
-            <div className="rounded-2xl bg-neutral-900/80 border border-neutral-800 p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-neutral-300 flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-emerald-400" />
-                  Alamat Lokasi (Bisa Edit Manual)
-                </span>
-                <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => fetchLocation(true)}
-                    className="text-[11px] text-emerald-400 hover:text-emerald-300 flex items-center gap-1"
-                  >
-                    <RefreshCw
-                      className={`w-3 h-3 ${
-                        gpsStatus === "loading" ? "animate-spin" : ""
-                      }`}
-                    />
-                    GPS Ulang
-                  </button>
-                  <button
-                    type="button"
-                    onClick={resetAddress}
-                    className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1"
+                    onClick={resetDateTime}
+                    className="text-xs text-neutral-400 hover:text-white inline-flex items-center gap-1 transition"
                   >
                     <RotateCcw className="w-3 h-3" />
                     Reset
                   </button>
                 </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="date"
+                    aria-label="Tanggal"
+                    value={editDateStr}
+                    onChange={(e) => setEditDateStr(e.target.value)}
+                    className="w-full rounded-lg bg-[#09090b] ring-1 ring-white/10 px-3 py-2 text-sm text-white tabular-nums [color-scheme:dark] focus:outline-none focus:ring-white/35 transition"
+                  />
+                  <input
+                    type="time"
+                    step="1"
+                    aria-label="Jam"
+                    value={editTimeStr}
+                    onChange={(e) => setEditTimeStr(e.target.value)}
+                    className="w-full rounded-lg bg-[#09090b] ring-1 ring-white/10 px-3 py-2 text-sm text-white tabular-nums [color-scheme:dark] focus:outline-none focus:ring-white/35 transition"
+                  />
+                </div>
               </div>
-              <textarea
-                rows={2}
-                value={editAddress}
-                onChange={(e) => setEditAddress(e.target.value)}
-                placeholder="Contoh: Jl. Sudirman No. 10, Jakarta Pusat"
-                className="w-full rounded-xl bg-neutral-950 border border-neutral-700 px-3 py-2 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:border-amber-400 resize-none"
-              />
+
+              {/* Location */}
+              <div className="p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+                    Lokasi
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => fetchLocation(true)}
+                      className="text-xs text-neutral-400 hover:text-white inline-flex items-center gap-1 transition"
+                    >
+                      <RefreshCw
+                        className={`w-3 h-3 ${
+                          gpsStatus === "loading" ? "animate-spin" : ""
+                        }`}
+                      />
+                      GPS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={resetAddress}
+                      className="text-xs text-neutral-400 hover:text-white inline-flex items-center gap-1 transition"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Reset
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  rows={2}
+                  aria-label="Alamat lokasi"
+                  value={editAddress}
+                  onChange={(e) => setEditAddress(e.target.value)}
+                  placeholder="Contoh: Jl. Sudirman No. 10, Jakarta Pusat"
+                  className="w-full rounded-lg bg-[#09090b] ring-1 ring-white/10 px-3 py-2 text-sm text-white placeholder:text-neutral-600 focus:outline-none focus:ring-white/35 resize-none transition"
+                />
+              </div>
             </div>
 
             {saveMessage && (
-              <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3.5 py-2.5 text-xs text-emerald-300 flex items-center gap-2">
-                <Check className="w-4 h-4 shrink-0" />
+              <div className="rounded-lg bg-emerald-500/10 ring-1 ring-emerald-500/25 px-3 py-2 text-xs text-emerald-300 flex items-center gap-2">
+                <Check className="w-3.5 h-3.5 shrink-0" />
                 <span>{saveMessage}</span>
               </div>
             )}
           </div>
 
-          {/* Bottom Save Actions */}
-          <footer className="p-4 pt-2 pb-6 flex gap-2.5 sticky bottom-0 bg-neutral-950/95 backdrop-blur border-t border-neutral-900">
-            <button
-              type="button"
-              onClick={() => setMode("camera")}
-              className="py-3 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-white font-medium text-sm flex items-center justify-center gap-2 active:scale-[0.99] transition"
-            >
-              <Camera className="w-4 h-4 text-amber-400" />
-              Foto Ulang
-            </button>
-
+          {/* Bottom Export Dock */}
+          <footer className="px-4 pt-2 pb-6 flex gap-2 sticky bottom-0 bg-[#09090b]/90 backdrop-blur-md">
             <button
               type="button"
               onClick={handleSaveDownload}
               disabled={isSaving}
-              className="flex-1 py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.99] transition"
+              className="flex-1 h-11 px-4 rounded-xl bg-white hover:bg-neutral-200 text-black font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.99] transition"
             >
               <Download className="w-4 h-4" />
-              {isSaving ? "Menyimpan..." : "Unduh Foto"}
+              {isSaving ? "Menyimpan..." : "Simpan Foto"}
             </button>
 
             {canShareFiles && (
@@ -744,11 +731,11 @@ export default function TimestampCameraApp() {
                 type="button"
                 onClick={handleSharePhoto}
                 disabled={isSaving}
-                className="py-3 px-4 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white font-medium text-sm flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.99] transition"
+                className="h-11 px-4 rounded-xl bg-[#18181b] hover:bg-[#222226] ring-1 ring-white/10 text-white font-medium text-sm flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.99] transition"
                 title="Bagikan atau simpan ke Apple Photos / Galeri"
               >
                 <Share2 className="w-4 h-4" />
-                Share
+                Bagikan
               </button>
             )}
           </footer>
