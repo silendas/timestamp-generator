@@ -33,11 +33,18 @@ import InstallBanner from "@/components/InstallBanner";
 type AppMode = "camera" | "preview";
 type GpsStatus = "idle" | "loading" | "ready" | "error";
 
+const SHUTTER_SOUNDS = [
+  "/shutter-sound.mp3",
+  "/shutter-sound-2.mp3",
+  "/shutter-sound-3.mp3",
+  "/shutter-sound-4.mp3",
+] as const;
+
 export default function TimestampCameraApp() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const shutterAudioRef = useRef<HTMLAudioElement | null>(null);
+  const shutterAudioRefs = useRef<(HTMLAudioElement | null)[]>([]);
 
   const [mode, setMode] = useState<AppMode>("camera");
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -269,18 +276,28 @@ export default function TimestampCameraApp() {
   );
 
   const playShutterSound = useCallback(() => {
-    const audio = shutterAudioRef.current;
-    if (!audio) return;
-    audio.muted = false;
-    audio.currentTime = 0;
-    void audio.play().catch(() => {
+    const audios = shutterAudioRefs.current.filter(
+      (audio): audio is HTMLAudioElement => audio !== null
+    );
+    if (audios.length === 0) return;
+
+    for (const audio of audios) {
+      if (!audio.paused) {
+        audio.pause();
+      }
+      audio.currentTime = 0;
+    }
+
+    const randomAudio = audios[Math.floor(Math.random() * audios.length)];
+    randomAudio.muted = false;
+    void randomAudio.play().catch(() => {
       // Ignore audio playback errors if blocked by browser policy
     });
   }, []);
 
   const openFilePicker = useCallback(() => {
-    const audio = shutterAudioRef.current;
-    if (audio) {
+    for (const audio of shutterAudioRefs.current) {
+      if (!audio) continue;
       audio.muted = true;
       void audio
         .play()
@@ -418,7 +435,16 @@ export default function TimestampCameraApp() {
   return (
     <div className="min-h-[100dvh] w-full bg-neutral-950 text-white flex flex-col">
       <InstallBanner />
-      <audio ref={shutterAudioRef} src="/shutter-sound.mp3" preload="auto" />
+      {SHUTTER_SOUNDS.map((src, index) => (
+        <audio
+          key={src}
+          ref={(el) => {
+            shutterAudioRefs.current[index] = el;
+          }}
+          src={src}
+          preload="auto"
+        />
+      ))}
       <input
         ref={fileInputRef}
         type="file"
