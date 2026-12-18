@@ -1,4 +1,4 @@
-const CACHE_NAME = "timestamp-cam-v2";
+const CACHE_NAME = "timestamp-cam-v3";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
@@ -12,7 +12,6 @@ self.addEventListener("install", (event) => {
         "/shutter-sound.mp3",
         "/shutter-sound-2.mp3",
         "/shutter-sound-3.mp3",
-        "/shutter-sound-4.mp3",
       ]);
     })
   );

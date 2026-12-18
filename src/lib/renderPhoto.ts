@@ -1,9 +1,30 @@
+export type MaskFilter = "none" | "prabowo" | "jokowi" | "bahlil";
+
+export interface MaskPlacement {
+  /** Horizontal center of face mask relative to photo width (0..1) */
+  centerXRatio: number;
+  /** Vertical center of face mask relative to photo height (0..1) */
+  centerYRatio: number;
+  /** Width of face mask relative to photo width */
+  widthRatio: number;
+  /** Head tilt rotation in degrees */
+  rotationDeg: number;
+}
+
 export interface StampPayload {
   imageDataUrl: string;
   dateText: string;
   timeText: string;
   locationText: string;
+  maskFilter?: MaskFilter;
+  maskPlacement?: MaskPlacement | null;
 }
+
+const MASK_SRCS: Record<Exclude<MaskFilter, "none">, string> = {
+  prabowo: "/mask-prabowo.png",
+  jokowi: "/mask-jokowi.png",
+  bahlil: "/mask-bahlil.png",
+};
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -56,6 +77,37 @@ export async function renderStampedPhoto(
 
   // Draw original photo
   ctx.drawImage(img, 0, 0, width, height);
+
+  // Draw face mask overlay if enabled
+  if (payload.maskFilter && payload.maskFilter !== "none") {
+    const maskImg = await loadImage(MASK_SRCS[payload.maskFilter]);
+    const maskAspect =
+      (maskImg.naturalWidth || maskImg.width) /
+      Math.max(1, maskImg.naturalHeight || maskImg.height);
+    const placement: MaskPlacement = payload.maskPlacement ?? {
+      centerXRatio: 0.5,
+      centerYRatio: 0.44,
+      widthRatio: 0.28,
+      rotationDeg: 0,
+    };
+
+    const targetWidth = width * placement.widthRatio;
+    const targetHeight = targetWidth / maskAspect;
+    const cx = width * placement.centerXRatio;
+    const cy = height * placement.centerYRatio;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((placement.rotationDeg * Math.PI) / 180);
+    ctx.drawImage(
+      maskImg,
+      -targetWidth / 2,
+      -targetHeight / 2,
+      targetWidth,
+      targetHeight
+    );
+    ctx.restore();
+  }
 
   // Proportional sizing based on shorter edge so portrait & landscape stay balanced
   const minDim = Math.min(width, height);

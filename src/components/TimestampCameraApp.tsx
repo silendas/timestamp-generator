@@ -9,14 +9,18 @@ import React, {
 } from "react";
 import {
   ArrowLeft,
+  Ban,
   Camera,
   Check,
+  Crop,
   Download,
   ImagePlus,
   MapPin,
   RefreshCw,
   RotateCcw,
+  ScanFace,
   Share2,
+  Smile,
 } from "lucide-react";
 import {
   buildFileTimestamp,
@@ -27,24 +31,87 @@ import {
   toDateInputValue,
   toTimeInputValue,
 } from "@/lib/timestamp";
-import { renderStampedPhoto } from "@/lib/renderPhoto";
+import {
+  renderStampedPhoto,
+  type MaskFilter,
+  type MaskPlacement,
+} from "@/lib/renderPhoto";
+import {
+  computeFaceMaskPlacement,
+  detectFaceInImage,
+  detectFaceInVideo,
+  mapCoverFaceToViewport,
+} from "@/lib/faceAlign";
 import InstallBanner from "@/components/InstallBanner";
 
 type AppMode = "camera" | "preview";
 type GpsStatus = "idle" | "loading" | "ready" | "error";
+type CameraAspectPreset = "full" | "9:16" | "3:4" | "1:1" | "16:9";
+
+const MASK_OPTIONS: Array<{
+  id: MaskFilter;
+  label: string;
+  src?: string;
+}> = [
+  { id: "none", label: "None" },
+  { id: "prabowo", label: "Prabowo", src: "/mask-prabowo.png" },
+  { id: "jokowi", label: "Jokowi", src: "/mask-jokowi.png" },
+  { id: "bahlil", label: "Bahlil", src: "/mask-bahlil.png" },
+];
+
+const MASK_SRC_MAP: Record<Exclude<MaskFilter, "none">, string> = {
+  prabowo: "/mask-prabowo.png",
+  jokowi: "/mask-jokowi.png",
+  bahlil: "/mask-bahlil.png",
+};
+
+const MASK_LABEL_MAP: Record<Exclude<MaskFilter, "none">, string> = {
+  prabowo: "Prabowo",
+  jokowi: "Jokowi",
+  bahlil: "Bahlil",
+};
+
+const CAMERA_ASPECT_OPTIONS: Array<{
+  id: CameraAspectPreset;
+  label: string;
+  ratio: number | null;
+  iconClass: string;
+}> = [
+  { id: "full", label: "Full", ratio: null, iconClass: "w-3 h-4 border-dashed" },
+  { id: "9:16", label: "9:16", ratio: 9 / 16, iconClass: "w-2.5 h-4" },
+  { id: "3:4", label: "3:4", ratio: 3 / 4, iconClass: "w-3 h-3.5" },
+  { id: "1:1", label: "1:1", ratio: 1, iconClass: "w-3.5 h-3.5" },
+  { id: "16:9", label: "16:9", ratio: 16 / 9, iconClass: "w-4 h-2.5" },
+];
 
 const SHUTTER_SOUNDS = [
-  "/shutter-sound.mp3",
-  "/shutter-sound-2.mp3",
-  "/shutter-sound-3.mp3",
-  "/shutter-sound-4.mp3",
+  "/shutter-sound.mp3", // 0: Hey antek-antek asing
+  "/shutter-sound-2.mp3", // 1: Hidup Jokowi
+  "/shutter-sound-3.mp3", // 2: Saya akan lawan
+  "/shutter-bahlil.mp3", // 3: MBG Mas Bahlil ganteng
 ] as const;
+
+const SHUTTER_SOUND_INDICES_BY_MASK: Record<MaskFilter, readonly number[]> = {
+  prabowo: [0, 1],
+  jokowi: [2],
+  bahlil: [3],
+  none: [0, 1, 2, 3],
+};
 
 export default function TimestampCameraApp() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const cameraStageRef = useRef<HTMLDivElement | null>(null);
+  const previewImgRef = useRef<HTMLImageElement | null>(null);
+  const previewStageRef = useRef<HTMLDivElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const shutterAudioRefs = useRef<(HTMLAudioElement | null)[]>([]);
+  const dragStateRef = useRef<{
+    startX: number;
+    startY: number;
+    origCenterX: number;
+    origCenterY: number;
+  } | null>(null);
 
   const [mode, setMode] = useState<AppMode>("camera");
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -65,6 +132,14 @@ export default function TimestampCameraApp() {
   const [editDateStr, setEditDateStr] = useState<string>("");
   const [editTimeStr, setEditTimeStr] = useState<string>("");
   const [editAddress, setEditAddress] = useState<string>("");
+  const [maskFilter, setMaskFilter] = useState<MaskFilter>("none");
+  const [maskMenuOpen, setMaskMenuOpen] = useState<boolean>(false);
+  const [maskAutoAlign, setMaskAutoAlign] = useState<boolean>(true);
+  const [maskPlacement, setMaskPlacement] = useState<MaskPlacement | null>(null);
+  const [isDetectingFace, setIsDetectingFace] = useState<boolean>(false);
+  const [faceAlignStatus, setFaceAlignStatus] = useState<string | null>(null);
+  const [cameraAspect, setCameraAspect] = useState<CameraAspectPreset>("full");
+  const [aspectMenuOpen, setAspectMenuOpen] = useState<boolean>(false);
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -138,6 +213,130 @@ export default function TimestampCameraApp() {
   useEffect(() => {
     requestGps(false);
   }, [requestGps]);
+
+  // Lightweight face-tracking loop in camera mode for face masks
+  useEffect(() => {
+    if (
+      mode !== "camera" ||
+      !cameraReady ||
+      maskFilter === "none" ||
+      !maskAutoAlign
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    let running = false;
+
+    const timer = setInterval(async () => {
+      if (cancelled || running || !videoRef.current) return;
+      running = true;
+      try {
+        const video = videoRef.current;
+        const stage = cameraStageRef.current;
+        const rawFace = await detectFaceInVideo(video, performance.now(), true);
+        if (cancelled || !rawFace) return;
+
+        const stageRect = stage?.getBoundingClientRect();
+        const viewW = stageRect?.width || video.videoWidth || 1280;
+        const viewH = stageRect?.height || video.videoHeight || 720;
+        const face = mapCoverFaceToViewport(
+          rawFace,
+          video.videoWidth,
+          video.videoHeight,
+          viewW,
+          viewH
+        );
+        const next = computeFaceMaskPlacement(face);
+        setMaskPlacement((prev) => {
+          if (!prev) return next;
+          const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+          return {
+            centerXRatio: lerp(prev.centerXRatio, next.centerXRatio, 0.45),
+            centerYRatio: lerp(prev.centerYRatio, next.centerYRatio, 0.45),
+            widthRatio: lerp(prev.widthRatio, next.widthRatio, 0.45),
+            rotationDeg: lerp(prev.rotationDeg, next.rotationDeg, 0.45),
+          };
+        });
+      } catch {
+        // Ignore transient detector errors
+      } finally {
+        running = false;
+      }
+    }, 80);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [mode, cameraReady, maskFilter, maskAutoAlign]);
+
+  // Auto-align face mask in preview image
+  const alignMaskToPreviewFace = useCallback(async () => {
+    const imgEl = previewImgRef.current;
+    if (!imgEl || !imgEl.complete) return;
+
+    setIsDetectingFace(true);
+    setFaceAlignStatus(null);
+    try {
+      const face = await detectFaceInImage(imgEl);
+      if (!face) {
+        setFaceAlignStatus(
+          "Wajah tidak terdeteksi — geser topeng langsung di foto."
+        );
+        return;
+      }
+      setMaskPlacement(computeFaceMaskPlacement(face));
+      setMaskAutoAlign(true);
+      setFaceAlignStatus("Topeng disesuaikan dengan wajah.");
+    } catch {
+      setFaceAlignStatus("Gagal mendeteksi wajah, atur posisi manual.");
+    } finally {
+      setIsDetectingFace(false);
+    }
+  }, []);
+
+  const handleMaskPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (maskFilter === "none" || !previewStageRef.current) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const current = maskPlacement ?? {
+      centerXRatio: 0.5,
+      centerYRatio: 0.44,
+      widthRatio: 0.28,
+      rotationDeg: 0,
+    };
+    setMaskAutoAlign(false);
+    dragStateRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origCenterX: current.centerXRatio,
+      origCenterY: current.centerYRatio,
+    };
+  };
+
+  const handleMaskPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const drag = dragStateRef.current;
+    const stage = previewStageRef.current;
+    if (!drag || !stage) return;
+
+    const rect = stage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const dx = (e.clientX - drag.startX) / rect.width;
+    const dy = (e.clientY - drag.startY) / rect.height;
+
+    setMaskPlacement((prev) => ({
+      widthRatio: prev?.widthRatio ?? 0.28,
+      rotationDeg: prev?.rotationDeg ?? 0,
+      centerXRatio: Math.min(1, Math.max(0, drag.origCenterX + dx)),
+      centerYRatio: Math.min(1, Math.max(0, drag.origCenterY + dy)),
+    }));
+  };
+
+  const handleMaskPointerUp = () => {
+    dragStateRef.current = null;
+  };
 
   // Stop camera stream helper
   const stopCamera = useCallback(() => {
@@ -269,6 +468,7 @@ export default function TimestampCameraApp() {
       setEditDateStr(toDateInputValue(snapTime));
       setEditTimeStr(toTimeInputValue(snapTime));
       setEditAddress(snapAddress);
+      setFaceAlignStatus(null);
       setSaveMessage(null);
       setMode("preview");
     },
@@ -276,24 +476,26 @@ export default function TimestampCameraApp() {
   );
 
   const playShutterSound = useCallback(() => {
-    const audios = shutterAudioRefs.current.filter(
-      (audio): audio is HTMLAudioElement => audio !== null
-    );
-    if (audios.length === 0) return;
+    const candidateIndices = SHUTTER_SOUND_INDICES_BY_MASK[maskFilter];
+    const available = candidateIndices
+      .map((idx) => shutterAudioRefs.current[idx])
+      .filter((audio): audio is HTMLAudioElement => audio !== null);
+    if (available.length === 0) return;
 
-    for (const audio of audios) {
+    for (const audio of shutterAudioRefs.current) {
+      if (!audio) continue;
       if (!audio.paused) {
         audio.pause();
       }
       audio.currentTime = 0;
     }
 
-    const randomAudio = audios[Math.floor(Math.random() * audios.length)];
-    randomAudio.muted = false;
-    void randomAudio.play().catch(() => {
+    const chosen = available[Math.floor(Math.random() * available.length)];
+    chosen.muted = false;
+    void chosen.play().catch(() => {
       // Ignore audio playback errors if blocked by browser policy
     });
-  }, []);
+  }, [maskFilter]);
 
   const openFilePicker = useCallback(() => {
     for (const audio of shutterAudioRefs.current) {
@@ -320,20 +522,42 @@ export default function TimestampCameraApp() {
 
     playShutterSound();
 
-    const width = video.videoWidth || 1280;
-    const height = video.videoHeight || 720;
+    const srcW = video.videoWidth || 1280;
+    const srcH = video.videoHeight || 720;
+    const stageRect = cameraStageRef.current?.getBoundingClientRect();
+    const targetAspect =
+      CAMERA_ASPECT_OPTIONS.find((opt) => opt.id === cameraAspect)?.ratio ??
+      (stageRect && stageRect.width > 0 && stageRect.height > 0
+        ? stageRect.width / stageRect.height
+        : srcW / srcH);
+    const srcAspect = srcW / srcH;
+
+    // Crop source video to match the visible viewfinder aspect (object-cover)
+    let cropX = 0;
+    let cropY = 0;
+    let cropW = srcW;
+    let cropH = srcH;
+    if (Math.abs(srcAspect - targetAspect) > 0.01) {
+      if (srcAspect > targetAspect) {
+        cropW = Math.round(srcH * targetAspect);
+        cropX = Math.round((srcW - cropW) / 2);
+      } else {
+        cropH = Math.round(srcW / targetAspect);
+        cropY = Math.round((srcH - cropH) / 2);
+      }
+    }
 
     const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = cropW;
+    canvas.height = cropH;
 
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     // Mirror front camera capture so it matches preview
-    ctx.translate(width, 0);
+    ctx.translate(cropW, 0);
     ctx.scale(-1, 1);
-    ctx.drawImage(video, 0, 0, width, height);
+    ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
 
     const dataUrl = canvas.toDataURL("image/jpeg", 0.94);
     enterPreview(dataUrl);
@@ -371,6 +595,8 @@ export default function TimestampCameraApp() {
         dateText: previewDateText,
         timeText: previewTimeText,
         locationText: editAddress,
+        maskFilter,
+        maskPlacement,
       });
 
       const link = document.createElement("a");
@@ -399,6 +625,8 @@ export default function TimestampCameraApp() {
         dateText: previewDateText,
         timeText: previewTimeText,
         locationText: editAddress,
+        maskFilter,
+        maskPlacement,
       });
 
       const filename = buildFileTimestamp(editedDateObj);
@@ -455,14 +683,60 @@ export default function TimestampCameraApp() {
 
       {mode === "camera" ? (
         <div className="relative flex-1 flex flex-col justify-between overflow-hidden bg-black">
-          {/* Live Front Camera Video */}
-          <video
-            ref={videoRef}
-            playsInline
-            muted
-            autoPlay
-            className="absolute inset-0 w-full h-full object-cover -scale-x-100"
-          />
+          {/* Viewfinder Stage (Full or Aspect Ratio) */}
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div
+              ref={cameraStageRef}
+              style={
+                cameraAspect === "full"
+                  ? undefined
+                  : (() => {
+                      const ratio =
+                        CAMERA_ASPECT_OPTIONS.find(
+                          (opt) => opt.id === cameraAspect
+                        )?.ratio ?? 1;
+                      return {
+                        aspectRatio: cameraAspect.replace(":", " / "),
+                        width: `min(100%, calc(100dvh * ${ratio}))`,
+                        height: "auto",
+                        maxHeight: "100%",
+                      };
+                    })()
+              }
+              className={
+                cameraAspect === "full"
+                  ? "relative w-full h-full overflow-hidden"
+                  : "relative overflow-hidden ring-1 ring-white/15 bg-neutral-950"
+              }
+            >
+              {/* Live Front Camera Video */}
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                autoPlay
+                className="w-full h-full object-cover -scale-x-100"
+              />
+
+              {/* Live Face Mask Overlay */}
+              {maskFilter !== "none" && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={MASK_SRC_MAP[maskFilter]}
+                  alt={`Topeng ${MASK_LABEL_MAP[maskFilter]}`}
+                  style={{
+                    width: `${(maskPlacement?.widthRatio ?? 0.28) * 100}%`,
+                    left: `${(maskPlacement?.centerXRatio ?? 0.5) * 100}%`,
+                    top: `${(maskPlacement?.centerYRatio ?? 0.44) * 100}%`,
+                    transform: `translate(-50%, -50%) rotate(${
+                      maskPlacement?.rotationDeg ?? 0
+                    }deg)`,
+                  }}
+                  className="absolute z-10 h-auto max-w-none pointer-events-none select-none transition-[top,left,width,transform] duration-75"
+                />
+              )}
+            </div>
+          </div>
 
           {/* Camera Error / Fallback State */}
           {cameraError && (
@@ -526,6 +800,27 @@ export default function TimestampCameraApp() {
                 />
               </button>
             </div>
+
+            {/* Aspect Ratio Settings Button (Top-Right) */}
+            <button
+              type="button"
+              onClick={() => {
+                setAspectMenuOpen((prev) => !prev);
+                setMaskMenuOpen(false);
+              }}
+              aria-expanded={aspectMenuOpen}
+              title="Atur ukuran / rasio kamera"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full backdrop-blur-md border text-xs font-semibold shrink-0 active:scale-95 transition ${
+                aspectMenuOpen || cameraAspect !== "full"
+                  ? "bg-white text-black border-white shadow-md"
+                  : "bg-black/55 text-neutral-100 border-white/15 hover:bg-black/70"
+              }`}
+            >
+              <Crop className="w-3.5 h-3.5" />
+              <span>
+                {CAMERA_ASPECT_OPTIONS.find((o) => o.id === cameraAspect)?.label}
+              </span>
+            </button>
           </header>
 
           {/* Bottom Controls + Live Timestamp Overlay */}
@@ -547,6 +842,73 @@ export default function TimestampCameraApp() {
                 </p>
               </div>
             </div>
+
+            {/* Context Bar: Aspect Ratio Options OR Mask Filter Picker */}
+            {aspectMenuOpen && (
+              <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                {CAMERA_ASPECT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setCameraAspect(opt.id);
+                      setMaskPlacement(null);
+                      setAspectMenuOpen(false);
+                    }}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold backdrop-blur-md border transition active:scale-95 ${
+                      cameraAspect === opt.id
+                        ? "bg-white text-black border-white shadow-md"
+                        : "bg-black/65 text-neutral-200 border-white/20 hover:text-white"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block border-[1.5px] border-current rounded-[2px] shrink-0 ${opt.iconClass}`}
+                      aria-hidden="true"
+                    />
+                    <span>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {maskMenuOpen && (
+              <div className="flex items-center justify-center gap-2 flex-wrap">
+                {MASK_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setMaskFilter(opt.id);
+                      setMaskAutoAlign(true);
+                      setMaskMenuOpen(false);
+                    }}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-2xl text-xs font-semibold backdrop-blur-md border transition active:scale-95 ${
+                      maskFilter === opt.id
+                        ? "bg-amber-400 text-black border-amber-300 shadow-md"
+                        : "bg-black/65 text-neutral-100 border-white/20 hover:bg-black/80"
+                    }`}
+                  >
+                    <span
+                      className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 overflow-hidden ${
+                        maskFilter === opt.id ? "bg-black/15" : "bg-white/10"
+                      }`}
+                    >
+                      {opt.src ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={opt.src}
+                          alt={opt.label}
+                          className="w-6 h-6 object-contain"
+                        />
+                      ) : (
+                        <Ban className="w-4 h-4" />
+                      )}
+                    </span>
+                    <span>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* Shutter Row */}
             <div className="flex items-center justify-between max-w-md mx-auto w-full pt-1">
@@ -570,7 +932,32 @@ export default function TimestampCameraApp() {
                 <span className="w-full h-full rounded-full bg-white block" />
               </button>
 
-              <div className="w-12 h-12" aria-hidden="true" />
+              <button
+                type="button"
+                onClick={() => {
+                  setMaskMenuOpen((prev) => !prev);
+                  setAspectMenuOpen(false);
+                }}
+                className={`w-12 h-12 rounded-2xl backdrop-blur-md border flex items-center justify-center active:scale-95 transition ${
+                  maskFilter !== "none"
+                    ? "bg-amber-400/20 border-amber-400 ring-1 ring-amber-400/60"
+                    : "bg-white/10 border-white/20 hover:bg-white/20"
+                }`}
+                aria-label="Pilih filter topeng wajah"
+                aria-expanded={maskMenuOpen}
+                title="Filter Topeng Prabowo / Jokowi / Bahlil"
+              >
+                {maskFilter === "none" ? (
+                  <Smile className="w-5 h-5" />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={MASK_SRC_MAP[maskFilter]}
+                    alt=""
+                    className="w-8 h-8 object-contain"
+                  />
+                )}
+              </button>
             </div>
           </div>
         </div>
@@ -596,37 +983,70 @@ export default function TimestampCameraApp() {
           </header>
 
           {/* Darkroom Photo Stage */}
-          <div className="px-4 pt-1 pb-4">
-            <div className="relative rounded-xl overflow-hidden bg-black ring-1 ring-white/10">
-              {capturedRawUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
+          <div className="px-4 pt-1 pb-4 flex justify-center">
+            {capturedRawUrl && (
+              <div
+                ref={previewStageRef}
+                onPointerDown={handleMaskPointerDown}
+                onPointerMove={handleMaskPointerMove}
+                onPointerUp={handleMaskPointerUp}
+                onPointerCancel={handleMaskPointerUp}
+                className={`relative w-fit max-w-full rounded-xl overflow-hidden bg-black ring-1 ring-white/10 ${
+                  maskFilter !== "none"
+                    ? "touch-none cursor-grab active:cursor-grabbing"
+                    : ""
+                }`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
+                  ref={previewImgRef}
                   src={capturedRawUrl}
                   alt="Preview hasil foto"
-                  className="w-full max-h-[50dvh] object-contain mx-auto block"
+                  onLoad={() => {
+                    if (maskFilter !== "none" && maskAutoAlign) {
+                      void alignMaskToPreviewFace();
+                    }
+                  }}
+                  className="max-h-[50dvh] w-auto max-w-full object-contain block pointer-events-none select-none"
                 />
-              )}
-              <div className="absolute inset-x-0 bottom-0 p-3.5 pt-10 bg-gradient-to-t from-black/80 via-black/35 to-transparent pointer-events-none">
-                <div className="flex items-stretch gap-2.5">
-                  <div className="w-1 rounded-full bg-amber-400 shrink-0" />
-                  <div className="drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
-                    <div className="flex items-baseline gap-2 flex-wrap">
-                      <span className="text-lg font-bold tabular-nums tracking-tight">
-                        {previewTimeText}
-                      </span>
-                      <span className="text-xs font-medium text-white/90">
-                        {previewDateText}
-                      </span>
+                {maskFilter !== "none" && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={MASK_SRC_MAP[maskFilter]}
+                    alt={`Topeng ${MASK_LABEL_MAP[maskFilter]}`}
+                    style={{
+                      width: `${(maskPlacement?.widthRatio ?? 0.28) * 100}%`,
+                      left: `${(maskPlacement?.centerXRatio ?? 0.5) * 100}%`,
+                      top: `${(maskPlacement?.centerYRatio ?? 0.44) * 100}%`,
+                      transform: `translate(-50%, -50%) rotate(${
+                        maskPlacement?.rotationDeg ?? 0
+                      }deg)`,
+                    }}
+                    className="absolute z-10 h-auto max-w-none pointer-events-none select-none"
+                  />
+                )}
+                <div className="absolute inset-x-0 bottom-0 z-20 p-3.5 pt-10 bg-gradient-to-t from-black/80 via-black/35 to-transparent pointer-events-none">
+                  <div className="flex items-stretch gap-2.5">
+                    <div className="w-1 rounded-full bg-amber-400 shrink-0" />
+                    <div className="drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
+                      <div className="flex items-baseline gap-2 flex-wrap">
+                        <span className="text-lg font-bold tabular-nums tracking-tight">
+                          {previewTimeText}
+                        </span>
+                        <span className="text-xs font-medium text-white/90">
+                          {previewDateText}
+                        </span>
+                      </div>
+                      {editAddress.trim() && (
+                        <p className="text-[11px] text-neutral-200 mt-0.5 leading-snug">
+                          {editAddress}
+                        </p>
+                      )}
                     </div>
-                    {editAddress.trim() && (
-                      <p className="text-[11px] text-neutral-200 mt-0.5 leading-snug">
-                        {editAddress}
-                      </p>
-                    )}
                   </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Unified Inspector Sheet */}
@@ -703,6 +1123,90 @@ export default function TimestampCameraApp() {
                   placeholder="Contoh: Jl. Sudirman No. 10, Jakarta Pusat"
                   className="w-full rounded-lg bg-[#09090b] ring-1 ring-white/10 px-3 py-2 text-sm text-white placeholder:text-neutral-600 focus:outline-none focus:ring-white/35 resize-none transition"
                 />
+              </div>
+
+              {/* Filter Topeng Wajah */}
+              <div className="p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+                    Filter Topeng Wajah
+                  </span>
+                  {maskFilter !== "none" && (
+                    <button
+                      type="button"
+                      onClick={() => void alignMaskToPreviewFace()}
+                      disabled={isDetectingFace}
+                      className="text-xs text-amber-300 hover:text-amber-200 inline-flex items-center gap-1 disabled:opacity-50 transition"
+                    >
+                      <ScanFace className="w-3.5 h-3.5" />
+                      <span>{isDetectingFace ? "Deteksi..." : "Paskan"}</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {MASK_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setMaskFilter(opt.id);
+                        if (opt.id !== "none" && maskAutoAlign) {
+                          void alignMaskToPreviewFace();
+                        }
+                      }}
+                      className={`py-2 px-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 transition ${
+                        maskFilter === opt.id
+                          ? "bg-amber-400 text-black font-semibold"
+                          : "bg-[#09090b] text-neutral-300 ring-1 ring-white/10 hover:text-white"
+                      }`}
+                    >
+                      {opt.src ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={opt.src}
+                          alt=""
+                          className="w-5 h-5 rounded-full object-contain"
+                        />
+                      ) : (
+                        <Ban className="w-3.5 h-3.5" />
+                      )}
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {maskFilter !== "none" && (
+                  <div className="space-y-2 pt-1">
+                    <div className="flex items-center gap-3">
+                      <span className="text-[11px] text-neutral-400 shrink-0">
+                        Ukuran
+                      </span>
+                      <input
+                        type="range"
+                        min={12}
+                        max={75}
+                        value={Math.round((maskPlacement?.widthRatio ?? 0.28) * 100)}
+                        onChange={(e) => {
+                          const ratio = Number(e.target.value) / 100;
+                          setMaskAutoAlign(false);
+                          setMaskPlacement((prev) => ({
+                            centerXRatio: prev?.centerXRatio ?? 0.5,
+                            centerYRatio: prev?.centerYRatio ?? 0.44,
+                            rotationDeg: prev?.rotationDeg ?? 0,
+                            widthRatio: ratio,
+                          }));
+                        }}
+                        aria-label="Ukuran Topeng"
+                        className="flex-1 accent-amber-400"
+                      />
+                    </div>
+                    <p className="text-[11px] text-neutral-400">
+                      {faceAlignStatus ??
+                        "Tips: Geser topeng langsung di foto jika ingin menyesuaikan posisi."}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
 
