@@ -88,14 +88,13 @@ const SHUTTER_SOUNDS = [
   "/shutter-sound.mp3", // 0: Hey antek-antek asing
   "/shutter-sound-2.mp3", // 1: Hidup Jokowi
   "/shutter-sound-3.mp3", // 2: Saya akan lawan
-  "/shutter-bahlil.mp3", // 3: MBG Mas Bahlil ganteng
 ] as const;
 
 const SHUTTER_SOUND_INDICES_BY_MASK: Record<MaskFilter, readonly number[]> = {
   prabowo: [0, 1],
   jokowi: [2],
-  bahlil: [3],
-  none: [0, 1, 2, 3],
+  bahlil: [0, 1, 2],
+  none: [0, 1, 2],
 };
 
 export default function TimestampCameraApp() {
